@@ -1,22 +1,41 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useQueue } from '@/context/QueueContext';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Activity, ArrowLeft, LogOut, Users, Clock, CheckCircle2, AlertTriangle, BarChart3, MapPin, Stethoscope, TrendingUp, Thermometer } from 'lucide-react';
+import { Activity, ArrowLeft, LogOut, Users, Clock, CheckCircle2, AlertTriangle, BarChart3, MapPin, Stethoscope, TrendingUp, Thermometer, Trash2, Edit, X, Save, Plus, UserPlus } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, LineChart, Line, CartesianGrid, Legend, PieChart, Pie, Cell } from 'recharts';
 import { getPeakHourData, getHeatmapData } from '@/lib/queue-engine';
+import { toast } from 'sonner';
 
 const PIE_COLORS = ['hsl(168, 80%, 36%)', 'hsl(38, 92%, 55%)', 'hsl(0, 72%, 55%)', 'hsl(210, 80%, 55%)'];
 
 export default function AdminDashboard() {
-  const { patients, doctors, stats, sortedQueue } = useQueue();
+  const { patients, doctors, stats, sortedQueue, updatePatient, deletePatient, addDoctor, updateDoctor, deleteDoctor } = useQueue();
   const { userName, logout } = useAuth();
   const navigate = useNavigate();
+
+  // Patient edit state
+  const [editingPatient, setEditingPatient] = useState<string | null>(null);
+  const [editPName, setEditPName] = useState('');
+  const [editPAge, setEditPAge] = useState('');
+
+  // Doctor edit state
+  const [editingDoctor, setEditingDoctor] = useState<string | null>(null);
+  const [editDName, setEditDName] = useState('');
+  const [editDSpec, setEditDSpec] = useState('');
+
+  // Add doctor modal
+  const [showAddDoctor, setShowAddDoctor] = useState(false);
+  const [newDName, setNewDName] = useState('');
+  const [newDSpec, setNewDSpec] = useState('');
+  const [newDConsultTime, setNewDConsultTime] = useState('12');
 
   const peakData = getPeakHourData();
   const heatmapData = getHeatmapData();
@@ -34,6 +53,44 @@ export default function AdminDashboard() {
     { range: '7-8 (High)', count: patients.filter(p => p.severityScore >= 7 && p.severityScore <= 8).length },
     { range: '9-10 (Crit)', count: patients.filter(p => p.severityScore >= 9).length },
   ];
+
+  const startEditPatient = (p: { id: string; name: string; age: number }) => {
+    setEditingPatient(p.id); setEditPName(p.name); setEditPAge(String(p.age));
+  };
+  const saveEditPatient = () => {
+    if (!editingPatient) return;
+    updatePatient(editingPatient, { name: editPName, age: parseInt(editPAge) });
+    setEditingPatient(null);
+    toast.success('Patient updated');
+  };
+  const handleDeletePatient = (id: string, name: string) => {
+    deletePatient(id);
+    toast.success(`${name} removed`);
+  };
+
+  const startEditDoctor = (d: { id: string; name: string; specialization: string }) => {
+    setEditingDoctor(d.id); setEditDName(d.name); setEditDSpec(d.specialization);
+  };
+  const saveEditDoctor = () => {
+    if (!editingDoctor) return;
+    updateDoctor(editingDoctor, { name: editDName, specialization: editDSpec });
+    setEditingDoctor(null);
+    toast.success('Doctor updated');
+  };
+  const handleDeleteDoctor = (id: string, name: string) => {
+    deleteDoctor(id);
+    toast.success(`${name} removed`);
+  };
+  const handleAddDoctor = () => {
+    if (!newDName.trim() || !newDSpec.trim()) { toast.error('Fill all fields'); return; }
+    addDoctor({
+      name: newDName, specialization: newDSpec, available: true,
+      patientsHandled: 0, avgConsultationTime: parseInt(newDConsultTime) || 12,
+      workload: 0, status: 'available',
+    });
+    setShowAddDoctor(false); setNewDName(''); setNewDSpec(''); setNewDConsultTime('12');
+    toast.success('Doctor added');
+  };
 
   return (
     <div className="min-h-screen bg-dashboard-bg">
@@ -86,16 +143,11 @@ export default function AdminDashboard() {
             <TabsTrigger value="heatmap">Heatmap</TabsTrigger>
           </TabsList>
 
+          {/* Analytics Tab - same as before */}
           <TabsContent value="analytics" className="space-y-6 mt-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Peak Hour Chart */}
               <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <TrendingUp className="w-5 h-5 text-primary" />
-                    Peak Hour Prediction
-                  </CardTitle>
-                </CardHeader>
+                <CardHeader><CardTitle className="flex items-center gap-2"><TrendingUp className="w-5 h-5 text-primary" />Peak Hour Prediction</CardTitle></CardHeader>
                 <CardContent>
                   <div className="h-64">
                     <ResponsiveContainer>
@@ -103,8 +155,7 @@ export default function AdminDashboard() {
                         <CartesianGrid strokeDasharray="3 3" stroke="hsl(200, 15%, 89%)" />
                         <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
                         <YAxis tick={{ fontSize: 11 }} />
-                        <Tooltip />
-                        <Legend />
+                        <Tooltip /><Legend />
                         <Line type="monotone" dataKey="patients" stroke="hsl(168, 80%, 36%)" strokeWidth={2} name="Actual" />
                         <Line type="monotone" dataKey="predicted" stroke="hsl(38, 92%, 55%)" strokeWidth={2} strokeDasharray="5 5" name="Predicted" />
                       </LineChart>
@@ -112,20 +163,14 @@ export default function AdminDashboard() {
                   </div>
                 </CardContent>
               </Card>
-
-              {/* Status Distribution */}
               <Card>
-                <CardHeader>
-                  <CardTitle>Patient Status Distribution</CardTitle>
-                </CardHeader>
+                <CardHeader><CardTitle>Patient Status Distribution</CardTitle></CardHeader>
                 <CardContent>
                   <div className="h-64">
                     <ResponsiveContainer>
                       <PieChart>
                         <Pie data={statusDistribution} cx="50%" cy="50%" outerRadius={90} dataKey="value" label={({ name, value }) => `${name}: ${value}`}>
-                          {statusDistribution.map((_, i) => (
-                            <Cell key={i} fill={PIE_COLORS[i]} />
-                          ))}
+                          {statusDistribution.map((_, i) => <Cell key={i} fill={PIE_COLORS[i]} />)}
                         </Pie>
                         <Tooltip />
                       </PieChart>
@@ -133,15 +178,8 @@ export default function AdminDashboard() {
                   </div>
                 </CardContent>
               </Card>
-
-              {/* Severity Distribution */}
               <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Thermometer className="w-5 h-5 text-critical" />
-                    AI Severity Distribution
-                  </CardTitle>
-                </CardHeader>
+                <CardHeader><CardTitle className="flex items-center gap-2"><Thermometer className="w-5 h-5 text-critical" />AI Severity Distribution</CardTitle></CardHeader>
                 <CardContent>
                   <div className="h-64">
                     <ResponsiveContainer>
@@ -156,12 +194,8 @@ export default function AdminDashboard() {
                   </div>
                 </CardContent>
               </Card>
-
-              {/* Doctor Performance */}
               <Card>
-                <CardHeader>
-                  <CardTitle>Doctor Performance</CardTitle>
-                </CardHeader>
+                <CardHeader><CardTitle>Doctor Performance</CardTitle></CardHeader>
                 <CardContent>
                   <div className="h-64">
                     <ResponsiveContainer>
@@ -169,8 +203,7 @@ export default function AdminDashboard() {
                         <CartesianGrid strokeDasharray="3 3" stroke="hsl(200, 15%, 89%)" />
                         <XAxis dataKey="name" tick={{ fontSize: 10 }} />
                         <YAxis tick={{ fontSize: 11 }} />
-                        <Tooltip />
-                        <Legend />
+                        <Tooltip /><Legend />
                         <Bar dataKey="handled" fill="hsl(168, 80%, 36%)" name="Patients Handled" radius={[4, 4, 0, 0]} />
                         <Bar dataKey="workload" fill="hsl(38, 92%, 55%)" name="Workload %" radius={[4, 4, 0, 0]} />
                       </BarChart>
@@ -179,8 +212,6 @@ export default function AdminDashboard() {
                 </CardContent>
               </Card>
             </div>
-
-            {/* Peak Prediction Banner */}
             <Card className="border-warning/30 bg-warning/5">
               <CardContent className="p-4 flex items-center gap-4">
                 <TrendingUp className="w-8 h-8 text-warning" />
@@ -192,6 +223,7 @@ export default function AdminDashboard() {
             </Card>
           </TabsContent>
 
+          {/* Live Queue with Edit/Delete */}
           <TabsContent value="queue" className="mt-6">
             <Card>
               <CardHeader>
@@ -211,29 +243,58 @@ export default function AdminDashboard() {
                         <th className="text-left p-3 text-muted-foreground font-medium">Priority</th>
                         <th className="text-left p-3 text-muted-foreground font-medium">Wait</th>
                         <th className="text-left p-3 text-muted-foreground font-medium">Status</th>
+                        <th className="text-left p-3 text-muted-foreground font-medium">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {sortedQueue.map((p, i) => (
                         <tr key={p.id} className="border-b border-border hover:bg-muted/50">
-                          <td className="p-3 font-mono">{i + 1}</td>
-                          <td className="p-3 font-mono font-bold">#{p.tokenNumber}</td>
-                          <td className="p-3 font-medium">{p.name}</td>
-                          <td className="p-3">{p.age}</td>
-                          <td className="p-3 text-xs max-w-40 truncate">{p.symptoms.join(', ')}</td>
-                          <td className="p-3">
-                            <Badge className={
-                              p.severityScore >= 8 ? 'bg-critical text-critical-foreground' :
-                              p.severityScore >= 6 ? 'bg-queue-high text-primary-foreground' :
-                              p.severityScore >= 4 ? 'bg-warning text-warning-foreground' :
-                              'bg-success text-success-foreground'
-                            }>{p.severityScore}</Badge>
-                          </td>
-                          <td className="p-3 font-mono text-xs">{p.priorityScore.toFixed(1)}</td>
-                          <td className="p-3 font-mono">{p.estimatedWaitTime}m</td>
-                          <td className="p-3">
-                            {p.isPanic ? <Badge className="bg-critical text-critical-foreground">PANIC</Badge> : <Badge variant="outline">waiting</Badge>}
-                          </td>
+                          {editingPatient === p.id ? (
+                            <>
+                              <td className="p-3 font-mono">{i + 1}</td>
+                              <td className="p-3 font-mono font-bold">#{p.tokenNumber}</td>
+                              <td className="p-3"><Input value={editPName} onChange={e => setEditPName(e.target.value)} className="h-8 text-sm w-32" /></td>
+                              <td className="p-3"><Input type="number" value={editPAge} onChange={e => setEditPAge(e.target.value)} className="h-8 text-sm w-16" /></td>
+                              <td className="p-3 text-xs">{p.symptoms.join(', ')}</td>
+                              <td className="p-3"><Badge variant="outline">{p.severityScore}</Badge></td>
+                              <td className="p-3 font-mono text-xs">{p.priorityScore.toFixed(1)}</td>
+                              <td className="p-3 font-mono">{p.estimatedWaitTime}m</td>
+                              <td className="p-3"><Badge variant="outline">waiting</Badge></td>
+                              <td className="p-3">
+                                <div className="flex gap-1">
+                                  <Button size="sm" variant="ghost" onClick={saveEditPatient}><Save className="w-4 h-4 text-success" /></Button>
+                                  <Button size="sm" variant="ghost" onClick={() => setEditingPatient(null)}><X className="w-4 h-4" /></Button>
+                                </div>
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td className="p-3 font-mono">{i + 1}</td>
+                              <td className="p-3 font-mono font-bold">#{p.tokenNumber}</td>
+                              <td className="p-3 font-medium">{p.name}</td>
+                              <td className="p-3">{p.age}</td>
+                              <td className="p-3 text-xs max-w-40 truncate">{p.symptoms.join(', ')}</td>
+                              <td className="p-3">
+                                <Badge className={
+                                  p.severityScore >= 8 ? 'bg-critical text-critical-foreground' :
+                                  p.severityScore >= 6 ? 'bg-queue-high text-primary-foreground' :
+                                  p.severityScore >= 4 ? 'bg-warning text-warning-foreground' :
+                                  'bg-success text-success-foreground'
+                                }>{p.severityScore}</Badge>
+                              </td>
+                              <td className="p-3 font-mono text-xs">{p.priorityScore.toFixed(1)}</td>
+                              <td className="p-3 font-mono">{p.estimatedWaitTime}m</td>
+                              <td className="p-3">
+                                {p.isPanic ? <Badge className="bg-critical text-critical-foreground">PANIC</Badge> : <Badge variant="outline">waiting</Badge>}
+                              </td>
+                              <td className="p-3">
+                                <div className="flex gap-1">
+                                  <Button size="sm" variant="ghost" onClick={() => startEditPatient(p)}><Edit className="w-4 h-4" /></Button>
+                                  <Button size="sm" variant="ghost" onClick={() => handleDeletePatient(p.id, p.name)}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                                </div>
+                              </td>
+                            </>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -243,45 +304,62 @@ export default function AdminDashboard() {
             </Card>
           </TabsContent>
 
+          {/* Doctors Tab with Add/Edit/Delete */}
           <TabsContent value="doctors" className="mt-6">
+            <div className="flex justify-end mb-4">
+              <Button size="sm" onClick={() => setShowAddDoctor(true)}>
+                <UserPlus className="w-4 h-4 mr-1" /> Add Doctor
+              </Button>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {doctors.map(d => (
                 <Card key={d.id}>
                   <CardContent className="p-5">
-                    <div className="flex items-center justify-between mb-4">
-                      <div>
-                        <p className="font-bold">{d.name}</p>
-                        <p className="text-sm text-muted-foreground">{d.specialization}</p>
+                    {editingDoctor === d.id ? (
+                      <div className="space-y-3">
+                        <Input value={editDName} onChange={e => setEditDName(e.target.value)} placeholder="Name" className="h-8 text-sm" />
+                        <Input value={editDSpec} onChange={e => setEditDSpec(e.target.value)} placeholder="Specialization" className="h-8 text-sm" />
+                        <div className="flex gap-2">
+                          <Button size="sm" onClick={saveEditDoctor}><Save className="w-4 h-4 mr-1" /> Save</Button>
+                          <Button size="sm" variant="ghost" onClick={() => setEditingDoctor(null)}><X className="w-4 h-4" /></Button>
+                        </div>
                       </div>
-                      <Badge className={
-                        d.status === 'available' ? 'bg-success text-success-foreground' :
-                        d.status === 'busy' ? 'bg-warning text-warning-foreground' :
-                        'bg-muted text-muted-foreground'
-                      }>{d.status}</Badge>
-                    </div>
-                    <div className="grid grid-cols-3 gap-3 text-center">
-                      <div className="p-2 rounded-lg bg-muted">
-                        <p className="text-lg font-bold">{d.patientsHandled}</p>
-                        <p className="text-xs text-muted-foreground">Handled</p>
-                      </div>
-                      <div className="p-2 rounded-lg bg-muted">
-                        <p className="text-lg font-bold">{d.avgConsultationTime}m</p>
-                        <p className="text-xs text-muted-foreground">Avg Time</p>
-                      </div>
-                      <div className="p-2 rounded-lg bg-muted">
-                        <p className="text-lg font-bold">{d.workload}%</p>
-                        <p className="text-xs text-muted-foreground">Load</p>
-                      </div>
-                    </div>
-                    {/* Workload bar */}
-                    <div className="mt-3 h-2 rounded-full bg-muted overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          d.workload > 75 ? 'bg-critical' : d.workload > 50 ? 'bg-warning' : 'bg-success'
-                        }`}
-                        style={{ width: `${d.workload}%` }}
-                      />
-                    </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between mb-4">
+                          <div>
+                            <p className="font-bold">{d.name}</p>
+                            <p className="text-sm text-muted-foreground">{d.specialization}</p>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Badge className={
+                              d.status === 'available' ? 'bg-success text-success-foreground' :
+                              d.status === 'busy' ? 'bg-warning text-warning-foreground' :
+                              'bg-muted text-muted-foreground'
+                            }>{d.status}</Badge>
+                            <Button size="sm" variant="ghost" onClick={() => startEditDoctor(d)}><Edit className="w-4 h-4" /></Button>
+                            <Button size="sm" variant="ghost" onClick={() => handleDeleteDoctor(d.id, d.name)}><Trash2 className="w-4 h-4 text-destructive" /></Button>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-3 text-center">
+                          <div className="p-2 rounded-lg bg-muted">
+                            <p className="text-lg font-bold">{d.patientsHandled}</p>
+                            <p className="text-xs text-muted-foreground">Handled</p>
+                          </div>
+                          <div className="p-2 rounded-lg bg-muted">
+                            <p className="text-lg font-bold">{d.avgConsultationTime}m</p>
+                            <p className="text-xs text-muted-foreground">Avg Time</p>
+                          </div>
+                          <div className="p-2 rounded-lg bg-muted">
+                            <p className="text-lg font-bold">{d.workload}%</p>
+                            <p className="text-xs text-muted-foreground">Load</p>
+                          </div>
+                        </div>
+                        <div className="mt-3 h-2 rounded-full bg-muted overflow-hidden">
+                          <div className={`h-full rounded-full transition-all ${d.workload > 75 ? 'bg-critical' : d.workload > 50 ? 'bg-warning' : 'bg-success'}`} style={{ width: `${d.workload}%` }} />
+                        </div>
+                      </>
+                    )}
                   </CardContent>
                 </Card>
               ))}
@@ -299,20 +377,14 @@ export default function AdminDashboard() {
               <CardContent>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   {heatmapData.map(area => (
-                    <motion.div
-                      key={area.area}
-                      whileHover={{ scale: 1.02 }}
-                      className={`p-4 rounded-xl border text-center ${
-                        area.status === 'crowded' ? 'border-critical/40 bg-critical/10' :
-                        area.status === 'moderate' ? 'border-warning/40 bg-warning/10' :
-                        'border-success/40 bg-success/10'
-                      }`}
-                    >
+                    <motion.div key={area.area} whileHover={{ scale: 1.02 }} className={`p-4 rounded-xl border text-center ${
+                      area.status === 'crowded' ? 'border-critical/40 bg-critical/10' :
+                      area.status === 'moderate' ? 'border-warning/40 bg-warning/10' :
+                      'border-success/40 bg-success/10'
+                    }`}>
                       <p className="font-medium text-sm mb-2">{area.area}</p>
                       <p className={`text-3xl font-bold font-mono ${
-                        area.status === 'crowded' ? 'text-critical' :
-                        area.status === 'moderate' ? 'text-warning' :
-                        'text-success'
+                        area.status === 'crowded' ? 'text-critical' : area.status === 'moderate' ? 'text-warning' : 'text-success'
                       }`}>{area.density}%</p>
                       <Badge className={`mt-2 ${
                         area.status === 'crowded' ? 'bg-critical text-critical-foreground' :
@@ -327,6 +399,39 @@ export default function AdminDashboard() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Add Doctor Modal */}
+      <AnimatePresence>
+        {showAddDoctor && (
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-foreground/50 z-50 flex items-center justify-center p-4"
+            onClick={() => setShowAddDoctor(false)}>
+            <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-card rounded-xl border border-border shadow-lg w-full max-w-md"
+              onClick={e => e.stopPropagation()}>
+              <div className="p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xl font-bold">Add Doctor</h2>
+                  <button onClick={() => setShowAddDoctor(false)}><X className="w-5 h-5" /></button>
+                </div>
+                <div>
+                  <Label>Full Name *</Label>
+                  <Input value={newDName} onChange={e => setNewDName(e.target.value)} placeholder="Dr. Name" />
+                </div>
+                <div>
+                  <Label>Specialization *</Label>
+                  <Input value={newDSpec} onChange={e => setNewDSpec(e.target.value)} placeholder="e.g. General Medicine" />
+                </div>
+                <div>
+                  <Label>Avg. Consultation Time (min)</Label>
+                  <Input type="number" value={newDConsultTime} onChange={e => setNewDConsultTime(e.target.value)} placeholder="12" />
+                </div>
+                <Button onClick={handleAddDoctor} className="w-full">Add Doctor</Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

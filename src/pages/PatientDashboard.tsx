@@ -8,8 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Activity, Clock, Hash, AlertTriangle, CheckCircle2, LogOut, UserRound, Plus, X, Phone, ArrowLeft, Shield } from 'lucide-react';
+import { Activity, Clock, Hash, AlertTriangle, CheckCircle2, LogOut, UserRound, Plus, X, ArrowLeft, Shield, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 function SeverityBadge({ score }: { score: number }) {
@@ -21,25 +22,25 @@ function SeverityBadge({ score }: { score: number }) {
 }
 
 export default function PatientDashboard() {
-  const { patients, sortedQueue, addPatient, triggerPanic, stats } = useQueue();
+  const { patients, sortedQueue, addPatient, deletePatient, triggerPanic, stats } = useQueue();
   const { userName, logout } = useAuth();
   const navigate = useNavigate();
   const [showRegister, setShowRegister] = useState(false);
   const [registeredPatient, setRegisteredPatient] = useState<Patient | null>(null);
-  
-  // Registration form
+
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [gender, setGender] = useState('Male');
   const [phone, setPhone] = useState('');
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([]);
+  const [manualSymptoms, setManualSymptoms] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(false);
-  
+
   const symptomOptions = getSymptomOptions();
 
   const handleRegister = () => {
-    if (!name.trim() || !age || selectedSymptoms.length === 0) {
-      toast.error('Please fill all required fields and select at least one symptom');
+    if (!name.trim() || !age || (selectedSymptoms.length === 0 && !manualSymptoms.trim())) {
+      toast.error('Please fill all required fields and select at least one symptom or describe symptoms');
       return;
     }
     const patient = addPatient({
@@ -47,7 +48,7 @@ export default function PatientDashboard() {
       age: parseInt(age),
       gender,
       symptoms: selectedSymptoms,
-      symptomDescription: selectedSymptoms.join(', '),
+      symptomDescription: manualSymptoms.trim() || selectedSymptoms.join(', '),
       registeredAt: new Date(),
       isPanic: false,
       isAnonymous,
@@ -56,7 +57,15 @@ export default function PatientDashboard() {
     });
     setRegisteredPatient(patient);
     setShowRegister(false);
+    setName(''); setAge(''); setPhone(''); setSelectedSymptoms([]); setManualSymptoms(''); setIsAnonymous(false);
     toast.success(`Token #${patient.tokenNumber} generated. AI Severity: ${patient.severityScore}/10`);
+  };
+
+  const handleCancelRegistration = () => {
+    if (!registeredPatient) return;
+    deletePatient(registeredPatient.id);
+    setRegisteredPatient(null);
+    toast.success('Registration cancelled successfully');
   };
 
   const toggleSymptom = (s: string) => {
@@ -65,9 +74,11 @@ export default function PatientDashboard() {
 
   const handleLogout = () => { logout(); navigate('/'); };
 
+  // Sync registered patient data with context
+  const currentPatientData = registeredPatient ? patients.find(p => p.id === registeredPatient.id) : null;
+
   return (
     <div className="min-h-screen bg-dashboard-bg">
-      {/* Header */}
       <header className="bg-card border-b border-border px-6 py-4">
         <div className="container mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -115,31 +126,36 @@ export default function PatientDashboard() {
         </div>
 
         {/* Registered Patient Token */}
-        {registeredPatient && (
+        {currentPatientData && (
           <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}>
             <Card className="border-primary/30 shadow-glow">
               <CardContent className="p-6">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg font-bold">Your Token</h3>
-                  <Button variant="destructive" size="sm" onClick={() => triggerPanic(registeredPatient.id)}>
-                    <AlertTriangle className="w-4 h-4 mr-1" /> Panic
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" className="text-destructive border-destructive/30 hover:bg-destructive/10" onClick={handleCancelRegistration}>
+                      <XCircle className="w-4 h-4 mr-1" /> Cancel
+                    </Button>
+                    <Button variant="destructive" size="sm" onClick={() => triggerPanic(currentPatientData.id)}>
+                      <AlertTriangle className="w-4 h-4 mr-1" /> Panic
+                    </Button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
                   <div>
-                    <p className="text-4xl font-bold text-primary font-mono">#{registeredPatient.tokenNumber}</p>
+                    <p className="text-4xl font-bold text-primary font-mono">#{currentPatientData.tokenNumber}</p>
                     <p className="text-xs text-muted-foreground">Token</p>
                   </div>
                   <div>
-                    <SeverityBadge score={registeredPatient.severityScore} />
+                    <SeverityBadge score={currentPatientData.severityScore} />
                     <p className="text-xs text-muted-foreground mt-1">AI Severity</p>
                   </div>
                   <div>
-                    <p className="text-2xl font-bold">{registeredPatient.estimatedWaitTime}m</p>
+                    <p className="text-2xl font-bold">{currentPatientData.estimatedWaitTime}m</p>
                     <p className="text-xs text-muted-foreground">Est. Wait</p>
                   </div>
                   <div>
-                    <Badge variant="outline">{registeredPatient.status}</Badge>
+                    <Badge variant="outline">{currentPatientData.status}</Badge>
                     <p className="text-xs text-muted-foreground mt-1">Status</p>
                   </div>
                 </div>
@@ -165,7 +181,7 @@ export default function PatientDashboard() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   className={`flex items-center justify-between p-3 rounded-lg border ${
-                    registeredPatient?.id === p.id ? 'border-primary bg-primary/5' : 'border-border'
+                    currentPatientData?.id === p.id ? 'border-primary bg-primary/5' : 'border-border'
                   } ${p.isPanic ? 'border-critical bg-critical/5' : ''}`}
                 >
                   <div className="flex items-center gap-4">
@@ -252,8 +268,8 @@ export default function PatientDashboard() {
                           key={s}
                           onClick={() => toggleSymptom(s)}
                           className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                            selectedSymptoms.includes(s) 
-                              ? 'bg-primary text-primary-foreground' 
+                            selectedSymptoms.includes(s)
+                              ? 'bg-primary text-primary-foreground'
                               : 'bg-muted text-muted-foreground hover:bg-muted/80'
                           }`}
                         >
@@ -266,6 +282,16 @@ export default function PatientDashboard() {
                         Selected: {selectedSymptoms.join(', ')}
                       </p>
                     )}
+                  </div>
+
+                  <div>
+                    <Label>Describe Symptoms (optional)</Label>
+                    <Textarea
+                      value={manualSymptoms}
+                      onChange={e => setManualSymptoms(e.target.value)}
+                      placeholder="Describe your symptoms in detail, e.g. 'I have been having a headache for 3 days with mild nausea...'"
+                      rows={3}
+                    />
                   </div>
 
                   <Button onClick={handleRegister} className="w-full" size="lg">
