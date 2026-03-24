@@ -8,10 +8,15 @@ interface QueueContextType {
   stats: QueueStats;
   sortedQueue: Patient[];
   addPatient: (data: Omit<Patient, 'id' | 'tokenNumber' | 'status' | 'severityScore' | 'priorityScore' | 'estimatedWaitTime'>) => Patient;
+  updatePatient: (id: string, data: Partial<Patient>) => void;
+  deletePatient: (id: string) => void;
   updatePatientStatus: (id: string, status: Patient['status']) => void;
   triggerPanic: (id: string) => void;
   callNextPatient: (doctorId: string) => void;
   completeConsultation: (doctorId: string) => void;
+  addDoctor: (data: Omit<Doctor, 'id'>) => void;
+  updateDoctor: (id: string, data: Partial<Doctor>) => void;
+  deleteDoctor: (id: string) => void;
 }
 
 const QueueContext = createContext<QueueContextType>({} as QueueContextType);
