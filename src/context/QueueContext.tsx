@@ -8,10 +8,15 @@ interface QueueContextType {
   stats: QueueStats;
   sortedQueue: Patient[];
   addPatient: (data: Omit<Patient, 'id' | 'tokenNumber' | 'status' | 'severityScore' | 'priorityScore' | 'estimatedWaitTime'>) => Patient;
+  updatePatient: (id: string, data: Partial<Patient>) => void;
+  deletePatient: (id: string) => void;
   updatePatientStatus: (id: string, status: Patient['status']) => void;
   triggerPanic: (id: string) => void;
   callNextPatient: (doctorId: string) => void;
   completeConsultation: (doctorId: string) => void;
+  addDoctor: (data: Omit<Doctor, 'id'>) => void;
+  updateDoctor: (id: string, data: Partial<Doctor>) => void;
+  deleteDoctor: (id: string) => void;
 }
 
 const QueueContext = createContext<QueueContextType>({} as QueueContextType);
@@ -85,8 +90,29 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     setDoctors(prev => prev.map(d => d.id === doctorId ? { ...d, status: 'available', currentPatient: undefined, patientsHandled: d.patientsHandled + 1, workload: Math.max(0, d.workload - 10) } : d));
   }, [doctors]);
 
+  const updatePatient = useCallback((id: string, data: Partial<Patient>) => {
+    setPatients(prev => prev.map(p => p.id === id ? { ...p, ...data } : p));
+  }, []);
+
+  const deletePatient = useCallback((id: string) => {
+    setPatients(prev => prev.filter(p => p.id !== id));
+  }, []);
+
+  const addDoctor = useCallback((data: Omit<Doctor, 'id'>) => {
+    const newDoctor: Doctor = { ...data, id: Math.random().toString(36).substring(2, 10) };
+    setDoctors(prev => [...prev, newDoctor]);
+  }, []);
+
+  const updateDoctor = useCallback((id: string, data: Partial<Doctor>) => {
+    setDoctors(prev => prev.map(d => d.id === id ? { ...d, ...data } : d));
+  }, []);
+
+  const deleteDoctor = useCallback((id: string) => {
+    setDoctors(prev => prev.filter(d => d.id !== id));
+  }, []);
+
   return (
-    <QueueContext.Provider value={{ patients, doctors, stats, sortedQueue, addPatient, updatePatientStatus, triggerPanic, callNextPatient, completeConsultation }}>
+    <QueueContext.Provider value={{ patients, doctors, stats, sortedQueue, addPatient, updatePatient, deletePatient, updatePatientStatus, triggerPanic, callNextPatient, completeConsultation, addDoctor, updateDoctor, deleteDoctor }}>
       {children}
     </QueueContext.Provider>
   );
